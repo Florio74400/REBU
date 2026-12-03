@@ -1,6 +1,7 @@
 import type { Config, Context } from "@netlify/functions";
 import { getStore } from "@netlify/blobs";
 import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 
@@ -11,8 +12,8 @@ type Piece = {
   kind: "image" | "text";
   value: string; // mot dessiné (image) ou lettres affichées (text)
   emoji?: string;
-  svg?: string;
-  show?: "svg" | "emoji";
+  img?: string; // identifiant de l'image générée (stockée dans Blobs)
+  show?: "img" | "emoji";
 };
 
 type Puzzle = {
@@ -101,7 +102,7 @@ function view(p: Puzzle, me: Player, full: boolean) {
       ? p.pieces.map((x) => ({
           kind: x.kind,
           emoji: x.emoji ?? "",
-          svg: x.svg ?? "",
+          img: x.img ?? "",
           show: x.show ?? "emoji",
           value: x.kind === "text" || !secret ? x.value : null,
         }))
@@ -166,29 +167,15 @@ Pour chaque élément :
 - "visual" : pour une image, une description courte du dessin (sujet seul, sans texte) ; chaîne vide pour du texte.
 "reading" : la lecture complète, par exemple "loup + I = Loupi".`;
 
-const DRAW_SYSTEM = `Tu dessines des pictogrammes SVG pour un jeu de rébus. Le joueur doit reconnaître le mot en un coup d'oeil.
+const IMAGE_MODEL = () => Netlify.env.get("REBU_IMAGE_MODEL") || "gemini-3.1-flash-image";
+const hasImages = () => Boolean(Netlify.env.get("GEMINI_API_KEY"));
+const IMG_ID = /^[a-z0-9]{16,40}$/;
 
-Réponds uniquement avec le code SVG, sans texte autour ni bloc de code.
-
-Contraintes :
-- <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">, fond transparent.
-- Un seul sujet, centré, qui remplit bien le cadre, dans sa pose et son angle les plus classiques (ceux d'un imagier pour enfants). La lisibilité passe avant l'originalité.
-- Soigne les proportions et les traits distinctifs du sujet (silhouette, tête, yeux, attributs typiques) : on doit le nommer sans hésiter.
-- Style autocollant : aplats de couleurs vives, contour épais sombre (#1a0633, stroke-width 5 à 7, jointures arrondies), quelques détails qui rendent le sujet reconnaissable.
-- Aucun texte, aucune lettre, aucun chiffre dans le dessin.
-- Formes simples (path, circle, ellipse, rect, polygon, dégradés autorisés). Pas d'image externe, pas de script, pas de foreignObject, pas d'animation.
-- Moins de 6000 caractères.`;
-
-function cleanSvg(raw: string): string | null {
-  const m = raw.match(/<svg[\s\S]*<\/svg>/i);
-  if (!m) return null;
-  const svg = m[0]
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "")
-    .replace(/(href|src)\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi, "");
-  return svg.length <= 40_000 ? svg : null;
-}
+const imagePrompt = (word: string, visual: string) =>
+  `Photo réaliste pour un jeu de rébus. Sujet : « ${word} »${visual ? ` (${visual})` : ""}.
+Un seul sujet, entier, bien centré, dans sa forme la plus typique, reconnaissable au premier coup d'oeil.
+Fond uni clair, lumière de studio douce, couleurs franches, cadrage carré serré.
+Aucun texte, aucune lettre, aucun chiffre, aucun logo, aucun cadre.`;
 
 function aiError(error: unknown) {
   if (error instanceof Anthropic.AuthenticationError) return fail("Clé API Anthropic invalide.", 502);
@@ -241,25 +228,41 @@ async function draw(body: any) {
   const word = String(body.word ?? "").trim().slice(0, 40);
   const visual = String(body.visual ?? "").trim().slice(0, 300);
   if (!word) return fail("Mot manquant.");
-  if (!hasAI()) return fail("L'IA n'est pas encore branchée (clé ANTHROPIC_API_KEY manquante).", 503);
+  if (!hasImages()) return fail("La génération d'images n'est pas active sur ce site.", 503);
 
+  let response;
   try {
-    const response = await claude().messages.create({
-      model: MODEL(),
-      max_tokens: 16000,
-      system: DRAW_SYSTEM,
-      output_config: { effort: "high" },
-      messages: [{ role: "user", content: `Dessine : ${word}` + (visual ? `\nPrécision : ${visual}` : "") }],
+    // La fonction Netlify est coupée à 60 s : on échoue proprement avant.
+    const genai = new GoogleGenAI({ httpOptions: { timeout: 50_000 } });
+    response = await genai.models.generateContent({
+      model: IMAGE_MODEL(),
+      contents: imagePrompt(word, visual),
+      config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "1:1" } },
     });
-    if (response.stop_reason === "refusal") return fail("L'IA a refusé ce dessin.", 422);
-    let text = "";
-    for (const block of response.content) if (block.type === "text") text += block.text;
-    const svg = cleanSvg(text);
-    if (!svg) return fail("Dessin raté, réessaie.", 502);
-    return json({ svg });
   } catch (error) {
-    return aiError(error);
+    console.error("image generation failed", error);
+    return fail("L'image n'a pas pu être générée, réessaie.", 502);
   }
+  const parts = response.candidates?.[0]?.content?.parts ?? [];
+  const data = parts.find((part) => part.inlineData?.data)?.inlineData;
+  if (!data?.data) return fail("L'IA n'a pas renvoyé d'image pour ce mot. Reformule ou réessaie.", 422);
+
+  const id = crypto.randomUUID().replace(/-/g, "");
+  const bytes = Buffer.from(data.data, "base64");
+  await store().set(`img/${id}`, new Blob([bytes]), { metadata: { type: data.mimeType || "image/png" } });
+  return json({ img: id });
+}
+
+async function serveImage(id: string) {
+  if (!IMG_ID.test(id)) return fail("Image introuvable.", 404);
+  const entry = await store().getWithMetadata(`img/${id}`, { type: "arrayBuffer" });
+  if (entry === null) return fail("Image introuvable.", 404);
+  return new Response(entry.data, {
+    headers: {
+      "content-type": String(entry.metadata.type || "image/png"),
+      "cache-control": "public, max-age=31536000, immutable",
+    },
+  });
 }
 
 /* ---------- parties ---------- */
@@ -275,10 +278,10 @@ async function createPuzzle(body: any, me: Player) {
     const kind = raw?.kind === "text" ? "text" : "image";
     const value = String(raw?.value ?? "").trim().slice(0, 40);
     const emoji = String(raw?.emoji ?? "").trim().slice(0, 16);
-    const svg = typeof raw?.svg === "string" ? cleanSvg(raw.svg) ?? "" : "";
+    const img = typeof raw?.img === "string" && IMG_ID.test(raw.img) ? raw.img : "";
     if (kind === "text" && !value) return fail("Un élément texte est vide.");
-    if (kind === "image" && !svg && !emoji) return fail(`L'élément "${value || "image"}" n'a ni dessin ni emoji.`);
-    pieces.push({ kind, value, emoji, svg, show: svg && raw?.show !== "emoji" ? "svg" : "emoji" });
+    if (kind === "image" && !img && !emoji) return fail(`L'élément "${value || "image"}" n'a ni dessin ni emoji.`);
+    pieces.push({ kind, value, emoji, img, show: img && raw?.show !== "emoji" ? "img" : "emoji" });
   }
 
   const puzzle: Puzzle = {
@@ -339,7 +342,11 @@ export default async (req: Request, context: Context) => {
   const code = Netlify.env.get("REBU_CODE") || "";
 
   if (req.method === "GET" && route === "config") {
-    return json({ ai: hasAI(), codeRequired: Boolean(code) });
+    return json({ ai: hasAI(), images: hasImages(), codeRequired: Boolean(code) });
+  }
+  // Les images sont chargées par des balises <img> : pas d'en-têtes, l'identifiant aléatoire fait office de clé.
+  if (req.method === "GET" && route === "img") {
+    return serveImage(new URL(req.url).searchParams.get("id") ?? "");
   }
 
   if (code && req.headers.get("x-rebu-code") !== encodeURIComponent(code)) return fail("Code d'accès incorrect.", 401);

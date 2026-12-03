@@ -8,7 +8,7 @@ const esc = (s) =>
 const S = {
   me: NAMES[localStorage.getItem("rebu.me")] ? localStorage.getItem("rebu.me") : null,
   code: localStorage.getItem("rebu.code") || "",
-  config: { ai: false, codeRequired: false },
+  config: { ai: false, images: false, codeRequired: false },
   puzzles: [],
   draft: null,
   poll: 0,
@@ -123,12 +123,14 @@ function pieceHTML(p, cap) {
     const long = (p.value || "").length > 3 ? " long" : "";
     return `<div class="piece text"><span class="letters${long}">${esc(p.value || "?")}</span></div>`;
   }
-  const inner =
-    p.svg && p.show !== "emoji"
-      ? `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.svg)}">`
-      : `<span class="emoji">${esc(p.emoji || "?")}</span>`;
-  return `<div class="piece${p.loading ? " loading" : ""}">${inner}${cap ? `<span class="cap">${esc(cap)}</span>` : ""}</div>`;
+  const photo = p.img && p.show !== "emoji";
+  const inner = photo
+    ? `<img alt="" src="${imgUrl(p.img)}" data-raw="/api/img?id=${esc(p.img)}" onerror="if(this.src.indexOf(this.dataset.raw)<0)this.src=this.dataset.raw">`
+    : `<span class="emoji">${esc(p.emoji || "?")}</span>`;
+  return `<div class="piece${photo ? " photo" : ""}${p.loading ? " loading" : ""}">${inner}${cap ? `<span class="cap">${esc(cap)}</span>` : ""}</div>`;
 }
+// Redimensionnée et convertie par le CDN d'images de Netlify ; repli sur l'original si le CDN échoue.
+const imgUrl = (id) => `/.netlify/images?url=${encodeURIComponent("/api/img?id=" + id)}&w=480&q=80`;
 const rebusHTML = (pieces, withWords) =>
   `<div class="rebus">${pieces
     .map((p) => pieceHTML(p, withWords && p.kind === "image" ? p.value : ""))
@@ -358,12 +360,12 @@ function editorHTML() {
           ${pieceHTML(p)}
           <div class="fields">
             <div class="inputs${isImg ? "" : " one"}">
-              <input type="text" data-f="value" value="${esc(p.value)}" placeholder="${isImg ? "Mot à dessiner" : "Lettres"}" aria-label="${isImg ? "Mot à dessiner" : "Lettres affichées"}" maxlength="40">
+              <input type="text" data-f="value" value="${esc(p.value)}" placeholder="${isImg ? "Mot à illustrer" : "Lettres"}" aria-label="${isImg ? "Mot à illustrer" : "Lettres affichées"}" maxlength="40">
               ${isImg ? `<input type="text" data-f="emoji" value="${esc(p.emoji)}" placeholder="Emoji" aria-label="Emoji" maxlength="8" style="text-align:center">` : ""}
             </div>
             <div class="actions">
-              ${isImg && S.config.ai ? `<button class="btn btn-small btn-primary" data-act="draw" ${p.loading ? "disabled" : ""}>${p.loading ? "Dessin…" : p.svg ? "Redessiner" : "Dessiner"}</button>` : ""}
-              ${isImg && p.svg ? `<button class="btn btn-small" data-act="toggle">${p.show === "emoji" ? "Voir dessin" : "Voir emoji"}</button>` : ""}
+              ${isImg && S.config.images ? `<button class="btn btn-small btn-primary" data-act="draw" ${p.loading ? "disabled" : ""}>${p.loading ? "Image…" : p.img ? "Autre image" : "Créer l'image"}</button>` : ""}
+              ${isImg && p.img ? `<button class="btn btn-small" data-act="toggle">${p.show === "emoji" ? "Voir image" : "Voir emoji"}</button>` : ""}
               <button class="btn btn-small btn-ghost" data-act="del" aria-label="Supprimer cet élément">Retirer</button>
             </div>
           </div></div>`;
@@ -376,15 +378,15 @@ const paintEditor = () => {
   if (el) el.innerHTML = editorHTML();
 };
 async function drawPiece(piece) {
-  if (!piece.value.trim()) return toast("Écris d'abord le mot à dessiner.");
+  if (!piece.value.trim()) return toast("Écris d'abord le mot à illustrer.");
   piece.loading = true;
   paintEditor();
   try {
-    const { svg } = await api("draw", { word: piece.value, visual: piece.visual || "" });
-    piece.svg = svg;
-    piece.show = "svg";
+    const { img } = await api("draw", { word: piece.value, visual: piece.visual || "" });
+    piece.img = img;
+    piece.show = "img";
   } catch (err) {
-    toast(piece.emoji ? `Dessin raté pour « ${piece.value} », l'emoji reste en place.` : err.message);
+    toast(piece.emoji ? `Image ratée pour « ${piece.value} », l'emoji reste en place.` : err.message);
   }
   piece.loading = false;
   paintEditor();
@@ -399,9 +401,9 @@ async function generate() {
   try {
     const out = await api("generate", { answer: d.answer, difficulty: d.difficulty, guidance: d.guidance });
     d.reading = out.reading;
-    d.pieces = out.pieces.map((p) => ({ ...p, svg: "", show: "emoji", loading: false }));
+    d.pieces = out.pieces.map((p) => ({ ...p, img: "", show: "emoji", loading: false }));
     paintEditor();
-    d.pieces.filter((p) => p.kind === "image").forEach(drawPiece);
+    if (S.config.images) d.pieces.filter((p) => p.kind === "image").forEach(drawPiece);
   } catch (err) {
     toast(err.message);
   }
@@ -451,7 +453,7 @@ function viewCreate() {
   );
   $("#gen").addEventListener("click", generate);
   $("#add-img").addEventListener("click", () => {
-    d.pieces.push({ kind: "image", value: "", emoji: "", svg: "", show: "emoji" });
+    d.pieces.push({ kind: "image", value: "", emoji: "", img: "", show: "emoji" });
     paintEditor();
   });
   $("#add-txt").addEventListener("click", () => {
@@ -465,7 +467,7 @@ function viewCreate() {
     if (!row || !e.target.dataset.f) return;
     const piece = d.pieces[+row.dataset.i];
     piece[e.target.dataset.f] = e.target.value;
-    if (e.target.dataset.f === "emoji" && !piece.svg) piece.show = "emoji";
+    if (e.target.dataset.f === "emoji" && !piece.img) piece.show = "emoji";
     $(".piece", row).outerHTML = pieceHTML(piece);
     $(".rebus", editor).outerHTML = rebusHTML(d.pieces, false);
   });
@@ -475,22 +477,22 @@ function viewCreate() {
     const i = +e.target.closest(".ed").dataset.i;
     const piece = d.pieces[i];
     if (act === "del") d.pieces.splice(i, 1);
-    if (act === "toggle") piece.show = piece.show === "emoji" ? "svg" : "emoji";
+    if (act === "toggle") piece.show = piece.show === "emoji" ? "img" : "emoji";
     if (act === "draw") return drawPiece(piece);
     paintEditor();
   });
   $("#send").addEventListener("click", async () => {
     if (!d.answer.trim()) return toast("Il manque le mot à faire deviner.");
     if (!d.pieces.length) return toast("Ton rébus est vide.");
-    if (d.pieces.some((p) => p.loading)) return toast("Attends la fin des dessins.");
-    const bad = d.pieces.find((p) => (p.kind === "text" ? !p.value.trim() : !p.svg && !p.emoji.trim()));
+    if (d.pieces.some((p) => p.loading)) return toast("Attends la fin des images.");
+    const bad = d.pieces.find((p) => (p.kind === "text" ? !p.value.trim() : !p.img && !p.emoji.trim()));
     if (bad) return toast("Un élément est vide : complète-le ou retire-le.");
     const btn = $("#send");
     btn.disabled = true;
     try {
       const { puzzle } = await api("puzzles", {
         answer: d.answer, difficulty: d.difficulty, hint: d.hint, reading: d.reading,
-        pieces: d.pieces.map(({ kind, value, emoji, svg, show }) => ({ kind, value, emoji, svg, show })),
+        pieces: d.pieces.map(({ kind, value, emoji, img, show }) => ({ kind, value, emoji, img, show })),
       });
       S.draft = null;
       S.puzzles.unshift(puzzle);
@@ -624,7 +626,7 @@ function paintDetail(p, celebrate = false) {
 /* ---------- démarrage ---------- */
 (async function boot() {
   try {
-    S.config = await api("config");
+    S.config = { ...S.config, ...(await api("config")) };
   } catch {}
   if (location.hash) {
     $("#vs").remove();

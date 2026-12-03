@@ -4,13 +4,15 @@ Jeu de rébus à deux, hébergé sur Netlify.
 
 - `public/` : le site (écran VS, création, jeu, scores, historique).
 - `netlify/functions/api.mts` : l'API (`/api/*`). Parties stockées dans Netlify Blobs (store `rebu`).
-- L'IA (Claude) découpe le mot en rébus et dessine chaque image en SVG.
+- Claude découpe le mot en rébus ; un modèle d'image Gemini génère chaque image (stockée dans Blobs, servie par `/api/img`).
+- Les deux passent par Netlify AI Gateway : aucune clé à fournir tant que les fonctions IA du compte sont actives.
 
 ## Variables d'environnement (Netlify > Project configuration > Environment variables)
 
 | Nom | Rôle |
 |---|---|
-| `ANTHROPIC_API_KEY` | Clé API Anthropic. Sans elle, la création se fait à la main (mots + emojis). |
+| `ANTHROPIC_API_KEY` | Optionnel. Ta propre clé Anthropic, à la place de celle injectée par Netlify. |
+| `REBU_IMAGE_MODEL` | Optionnel. Modèle d'image (défaut `gemini-3.1-flash-image`). |
 | `REBU_CODE` | Optionnel. Code d'accès demandé à l'entrée, pour garder le jeu privé. |
 | `REBU_MODEL` | Optionnel. Modèle Claude utilisé (défaut `claude-opus-5-5`). |
 
