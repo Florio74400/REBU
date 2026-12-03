@@ -172,7 +172,8 @@ Réponds uniquement avec le code SVG, sans texte autour ni bloc de code.
 
 Contraintes :
 - <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">, fond transparent.
-- Un seul sujet, centré, qui remplit bien le cadre, dans sa forme la plus typique.
+- Un seul sujet, centré, qui remplit bien le cadre, dans sa pose et son angle les plus classiques (ceux d'un imagier pour enfants). La lisibilité passe avant l'originalité.
+- Soigne les proportions et les traits distinctifs du sujet (silhouette, tête, yeux, attributs typiques) : on doit le nommer sans hésiter.
 - Style autocollant : aplats de couleurs vives, contour épais sombre (#1a0633, stroke-width 5 à 7, jointures arrondies), quelques détails qui rendent le sujet reconnaissable.
 - Aucun texte, aucune lettre, aucun chiffre dans le dessin.
 - Formes simples (path, circle, ellipse, rect, polygon, dégradés autorisés). Pas d'image externe, pas de script, pas de foreignObject, pas d'animation.
@@ -247,7 +248,7 @@ async function draw(body: any) {
       model: MODEL(),
       max_tokens: 16000,
       system: DRAW_SYSTEM,
-      output_config: { effort: "low" },
+      output_config: { effort: "high" },
       messages: [{ role: "user", content: `Dessine : ${word}` + (visual ? `\nPrécision : ${visual}` : "") }],
     });
     if (response.stop_reason === "refusal") return fail("L'IA a refusé ce dessin.", 422);
