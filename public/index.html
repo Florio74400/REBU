@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1a0633">
+  <meta name="robots" content="noindex">
+  <title>Rébus Battle — Julia vs Florio</title>
+  <meta property="og:title" content="Rébus Battle — Julia vs Florio">
+  <meta property="og:description" content="Un rébus t'attend. À toi de jouer.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%238b3dff'/%3E%3Ctext x='32' y='44' font-family='Arial Black,sans-serif' font-size='30' font-weight='900' text-anchor='middle' fill='%23ffd60a'%3EVS%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="img/julia.webp">
+  <link rel="preload" as="image" href="img/florio.webp">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <section id="vs" class="vs" aria-label="Julia contre Florio">
+    <div class="rays" aria-hidden="true"></div>
+    <h1 class="logo"><span>Rébus</span><em>Battle</em></h1>
+    <div class="arena">
+      <div class="duo">
+        <img class="fighter fighter-l" src="img/julia.webp" alt="Julia" draggable="false">
+        <img class="fighter fighter-r" src="img/florio.webp" alt="Florio" draggable="false">
+      </div>
+      <div class="ring" aria-hidden="true"></div>
+      <div class="plate plate-l">Julia</div>
+      <div class="plate plate-r">Florio</div>
+      <div class="vs-badge" aria-hidden="true">VS</div>
+    </div>
+    <div class="vs-foot">
+      <div class="scoreline" id="scoreline" hidden></div>
+      <button class="btn btn-cta" id="cta">Jouer au rébus</button>
+    </div>
+    <div class="flash" aria-hidden="true"></div>
+  </section>
+
+  <main id="app" hidden></main>
+
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
