@@ -1,5 +1,6 @@
 :root {
   --night: #12032b;
+  --edge: #2a0c6e; /* couleur des bords d'écran : fond de page, haut et bas des dégradés, barre du navigateur */
   --deep: #1a0633;
   --violet: #8b3dff;
   --violet-2: #5b21d6;
@@ -20,11 +21,16 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--edge); /* ce qu'on voit quand le défilement dépasse la page */
+  overscroll-behavior-y: none;
+}
+/* Écran VS : rien à faire défiler, la page est verrouillée. */
+html.landing, html.landing body { height: 100%; overflow: hidden; }
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--night);
   color: var(--text);
   font-family: var(--body);
   font-size: 17px;
@@ -37,18 +43,20 @@ button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
 .backdrop {
-  position: fixed; inset: 0; z-index: -1;
+  /* Déborde de l'écran : couvre aussi la zone libérée quand la barre du navigateur se replie. */
+  position: fixed; left: 0; right: 0; top: -15lvh; height: 130lvh; z-index: -1;
   background:
-    radial-gradient(circle at 50% 0%, #6a22e0 0%, transparent 55%),
-    radial-gradient(circle at 100% 100%, #c2219b55 0%, transparent 45%),
-    radial-gradient(circle at 0% 80%, #2b6bff44 0%, transparent 45%),
+    linear-gradient(to bottom, var(--edge) 0 12%, transparent 24% 76%, var(--edge) 90% 100%),
+    radial-gradient(ellipse 120% 42% at 50% 30%, #6a22e0 0%, transparent 100%),
+    radial-gradient(circle at 100% 78%, #c2219b55 0%, transparent 40%),
+    radial-gradient(circle at 0% 66%, #2b6bff44 0%, transparent 40%),
     var(--night);
 }
 .backdrop::after {
   content: ""; position: absolute; inset: 0; opacity: .5;
   background-image: radial-gradient(#ffffff14 1.5px, transparent 1.6px);
   background-size: 18px 18px;
-  mask-image: linear-gradient(to bottom, transparent, #000 60%);
+  mask-image: linear-gradient(to bottom, transparent 15%, #000 55%, transparent 88%);
 }
 
 /* ---------- boutons ---------- */
@@ -84,7 +92,7 @@ button { cursor: pointer; }
   position: fixed; inset: 0; z-index: 10;
   display: flex; flex-direction: column;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 45%, #7b2ff7 0%, #3a0f8f 45%, var(--night) 100%);
+  background: radial-gradient(ellipse 90% 60% at 50% 45%, #7b2ff7 0%, #4a17b0 50%, var(--edge) 100%);
   transition: transform .5s cubic-bezier(.7, 0, .3, 1), opacity .4s;
 }
 .vs.leaving { transform: scale(1.6); opacity: 0; pointer-events: none; }

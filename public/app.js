@@ -174,6 +174,7 @@ function startLanding() {
     vs.classList.add("leaving");
     setTimeout(() => {
       vs.remove();
+      document.documentElement.classList.remove("landing");
       app.hidden = false;
       const hash = target ? `#p/${target}` : "#home";
       if (location.hash === hash) render();
@@ -627,6 +628,7 @@ function paintDetail(p, celebrate = false) {
   } catch {}
   if (location.hash) {
     $("#vs").remove();
+    document.documentElement.classList.remove("landing");
     app.hidden = false;
     render();
   } else {
