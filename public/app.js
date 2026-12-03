@@ -40,6 +40,18 @@ async function api(path, body) {
   return data;
 }
 
+// Une instance serveur fraîche peut rater les premiers appels à l'IA : on insiste, en espaçant.
+async function insist(ask, tries = 4) {
+  for (let i = 1; ; i++) {
+    try {
+      return await ask();
+    } catch (err) {
+      if (i >= tries || (err.status && err.status < 500)) throw err;
+      await new Promise((done) => setTimeout(done, 1200 * i));
+    }
+  }
+}
+
 /* ---------- effets ---------- */
 const fx = (() => {
   const canvas = $("#fx");
@@ -383,7 +395,7 @@ async function drawPiece(piece) {
   paintEditor();
   try {
     const ask = () => api("draw", { word: piece.value, visual: piece.visual || "" });
-    const { img } = await ask().catch(ask); // un raté passager ne doit pas coûter l'image
+    const { img } = await insist(ask); // un raté passager ne doit pas coûter l'image
     piece.img = img;
     piece.show = "img";
   } catch (err) {
@@ -401,7 +413,7 @@ async function generate() {
   btn.innerHTML = `<span class="spinner"></span> L'IA découpe le mot…`;
   try {
     const ask = () => api("generate", { answer: d.answer, difficulty: d.difficulty, guidance: d.guidance });
-    const out = await ask().catch(ask);
+    const out = await insist(ask);
     d.reading = out.reading;
     d.pieces = out.pieces.map((p) => ({ ...p, img: "", show: "emoji", loading: false }));
     paintEditor();
