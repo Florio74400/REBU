@@ -303,11 +303,11 @@ input::placeholder, textarea::placeholder { color: #7c66ab; font-weight: 400; }
 .who .w-julia { background: var(--julia); } .who .w-florio { background: var(--florio); }
 
 .toast {
-  position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50% 150%;
+  position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50% calc(100% + 60px); visibility: hidden;
   background: var(--ink); color: #fff; border: 3px solid var(--yellow); border-radius: 14px; padding: 10px 16px;
-  font-weight: 800; z-index: 60; max-width: calc(100vw - 32px); text-align: center; transition: translate .3s var(--pop);
+  font-weight: 800; z-index: 60; max-width: calc(100vw - 32px); text-align: center; transition: translate .3s var(--pop), visibility 0s .3s;
 }
-.toast.on { translate: -50% 0; }
+.toast.on { translate: -50% 0; visibility: visible; transition-delay: 0s; }
 #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
 .spinner { width: 1.1em; height: 1.1em; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
 
