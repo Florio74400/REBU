@@ -348,7 +348,7 @@ export default async (req: Request, context: Context) => {
   const code = Netlify.env.get("REBU_CODE") || "";
 
   if (req.method === "GET" && route === "config") {
-    return json({ ai: hasAI(), images: hasImages(), codeRequired: Boolean(code) });
+    return json({ ai: true, images: true, codeRequired: Boolean(code) });
   }
   // Les images sont chargées par des balises <img> : pas d'en-têtes, l'identifiant aléatoire fait office de clé.
   if (req.method === "GET" && route === "img") {

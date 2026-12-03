@@ -400,7 +400,8 @@ async function generate() {
   btn.disabled = true;
   btn.innerHTML = `<span class="spinner"></span> L'IA découpe le mot…`;
   try {
-    const out = await api("generate", { answer: d.answer, difficulty: d.difficulty, guidance: d.guidance });
+    const ask = () => api("generate", { answer: d.answer, difficulty: d.difficulty, guidance: d.guidance });
+    const out = await ask().catch(ask);
     d.reading = out.reading;
     d.pieces = out.pieces.map((p) => ({ ...p, img: "", show: "emoji", loading: false }));
     paintEditor();
