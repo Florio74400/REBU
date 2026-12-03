@@ -173,7 +173,8 @@ const IMG_ID = /^[a-z0-9]{16,40}$/;
 
 const imagePrompt = (word: string, visual: string) =>
   `Photo réaliste pour un jeu de rébus. Sujet : « ${word} »${visual ? ` (${visual})` : ""}.
-Un seul sujet, entier, bien centré, dans sa forme la plus typique, reconnaissable au premier coup d'oeil.
+Montre ce mot comme dans un imagier : sa représentation la plus courante, celle qu'on nomme sans hésiter (un aliment se montre servi ou en quantité, pas à l'unité ; un animal entier ; un objet en entier).
+Sujet bien centré, qui occupe l'essentiel du cadre.
 Fond uni clair, lumière de studio douce, couleurs franches, cadrage carré serré.
 Aucun texte, aucune lettre, aucun chiffre, aucun logo, aucun cadre.`;
 
