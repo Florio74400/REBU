@@ -127,7 +127,7 @@ const save = (p: Puzzle) => store().setJSON(`puzzle/${p.id}`, p);
 /* ---------- IA : découpage du rébus et dessins ---------- */
 
 const MODEL = () => Netlify.env.get("REBU_MODEL") || "claude-opus-5-5";
-const hasAI = () => Boolean(Netlify.env.get("ANTHROPIC_API_KEY"));
+const hasAI = () => Boolean(Netlify.env.get("ANTHROPIC_API_KEY") || Netlify.env.get("NETLIFY_AI_GATEWAY_KEY"));
 // La fonction Netlify est coupée à 60 s : on échoue proprement avant.
 const claude = () => new Anthropic({ timeout: 50_000, maxRetries: 0 });
 
@@ -168,7 +168,9 @@ Pour chaque élément :
 "reading" : la lecture complète, par exemple "loup + I = Loupi".`;
 
 const IMAGE_MODEL = () => Netlify.env.get("REBU_IMAGE_MODEL") || "gemini-3.1-flash-image";
-const hasImages = () => Boolean(Netlify.env.get("GEMINI_API_KEY"));
+// Netlify injecte les clés à la demande : une instance fraîche peut ne pas encore voir GEMINI_API_KEY.
+// Ce test ne sert qu'à l'affichage ; la génération, elle, tente toujours l'appel.
+const hasImages = () => Boolean(Netlify.env.get("GEMINI_API_KEY") || Netlify.env.get("NETLIFY_AI_GATEWAY_KEY"));
 const IMG_ID = /^[a-z0-9]{16,40}$/;
 
 const imagePrompt = (word: string, visual: string) =>
@@ -179,7 +181,7 @@ Fond uni clair, lumière de studio douce, couleurs franches, cadrage carré serr
 Aucun texte, aucune lettre, aucun chiffre, aucun logo, aucun cadre.`;
 
 function aiError(error: unknown) {
-  if (error instanceof Anthropic.AuthenticationError) return fail("Clé API Anthropic invalide.", 502);
+  if (error instanceof Anthropic.AuthenticationError) return fail("L'IA n'est pas branchée ou sa clé est invalide.", 502);
   if (error instanceof Anthropic.RateLimitError) return fail("L'IA est saturée, réessaie dans une minute.", 429);
   if (error instanceof Anthropic.APIConnectionError) return fail("L'IA met trop de temps à répondre, réessaie.", 504);
   if (error instanceof Anthropic.APIError) return fail(`Erreur de l'IA (${error.status ?? "?"}).`, 502);
@@ -191,7 +193,6 @@ async function generate(body: any) {
   const difficulty = body.difficulty === "difficile" ? "difficile" : "facile";
   const guidance = String(body.guidance ?? "").trim().slice(0, 400);
   if (!answer || answer.length > 60) return fail("Donne un mot ou un nom (60 caractères max).");
-  if (!hasAI()) return fail("L'IA n'est pas encore branchée (clé ANTHROPIC_API_KEY manquante).", 503);
 
   try {
     const response = await claude().messages.parse({
@@ -229,16 +230,20 @@ async function draw(body: any) {
   const word = String(body.word ?? "").trim().slice(0, 40);
   const visual = String(body.visual ?? "").trim().slice(0, 300);
   if (!word) return fail("Mot manquant.");
-  if (!hasImages()) return fail("La génération d'images n'est pas active sur ce site.", 503);
 
   let response;
   try {
     // La fonction Netlify est coupée à 60 s : on échoue proprement avant.
-    const genai = new GoogleGenAI({ httpOptions: { timeout: 50_000 } });
-    response = await genai.models.generateContent({
+    const genai = new GoogleGenAI({ httpOptions: { timeout: 25_000 } });
+    const request = {
       model: IMAGE_MODEL(),
       contents: imagePrompt(word, visual),
       config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "1:1" } },
+    };
+    // Une seconde tentative couvre les ratés passagers ; deux fois 25 s tiennent dans la limite de 60 s.
+    response = await genai.models.generateContent(request).catch((error) => {
+      console.error("image generation failed, retrying", error);
+      return genai.models.generateContent(request);
     });
   } catch (error) {
     console.error("image generation failed", error);

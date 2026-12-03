@@ -382,7 +382,8 @@ async function drawPiece(piece) {
   piece.loading = true;
   paintEditor();
   try {
-    const { img } = await api("draw", { word: piece.value, visual: piece.visual || "" });
+    const ask = () => api("draw", { word: piece.value, visual: piece.visual || "" });
+    const { img } = await ask().catch(ask); // un raté passager ne doit pas coûter l'image
     piece.img = img;
     piece.show = "img";
   } catch (err) {
